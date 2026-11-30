@@ -1,0 +1,30 @@
+# Byte-compiled / Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Data & artifacts (do not commit large files)
+raw_data/
+user_data/*
+!user_data/**/.gitkeep
+*.csv
+*.parquet
+*.pkl
+*.feather
+*.h5
+*.pt
+*.pth
+*.lgb
+*.log
+
+# OS / IDE
+.DS_Store
+.vscode/
+.idea/
+
