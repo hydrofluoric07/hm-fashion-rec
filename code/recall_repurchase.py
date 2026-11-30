@@ -13,9 +13,10 @@
 
 import argparse
 import json
+import pandas as pd
 
 from config import PROCESSED_DIR, RECALL_TOP_K, get_recall_dir
-from utils import evaluate_recall, get_logger, load_parquet, save_parquet
+from utils import evaluate_recall, get_logger, load_parquet, save_parquet, reduce_mem_usage
 
 
 def parse_args():
@@ -40,11 +41,25 @@ def main():
     hist = trans[trans["week"] < target_week]
     gt = trans[trans["week"] == target_week] if args.split != "test" else None
 
-    # TODO: 实现带时间衰减的历史复购召回逻辑
+    alpha = 1.0
+
+    baseline_date = pd.Timestamp(meta["max_date"]) - pd.Timedelta(days=7 * (meta["max_week"] - target_week + 1))
+    hist['days_diff'] = (baseline_date - hist['t_dat']).dt.days
+    hist['repurchase_score'] = 1 / (1 + hist['days_diff']) ** alpha
+
+    cand = hist.groupby(['cid', 'aid'], as_index=False).agg(repurchase_score=("repurchase_score", "sum"), last_t_dat=("t_dat", "max"))
+    cand.sort_values(["cid", "repurchase_score", "last_t_dat"], ascending=[True, False, False], inplace=True)
+    cand["repurchase_rank"] = cand.groupby("cid").cumcount()+1
+    cand = cand[cand["repurchase_rank"]<=args.top_k].reset_index(drop=True)
+    cand = cand[["cid", "aid", "repurchase_score", "repurchase_rank"]]
+    if args.split != 'test':
+        metrics = evaluate_recall(cand[['cid', 'aid', 'repurchase_score']], gt, 'repurchase_score', logger=log)
+    cand = reduce_mem_usage(cand, logger=log)
+    save_parquet(cand, out_dir / "recall_repurchase.parquet", logger=log)
+
     # 1. 计算每条记录距离 target_week 开始日期的天数差 days_diff
     # 2. 按 (cid, aid) 聚合时间衰减得分 -> repurchase_score
     # 3. 按 cid 排序取 Top-K，生成 repurchase_rank
-    raise NotImplementedError("TODO: 实现历史复购召回逻辑，并用 save_parquet + evaluate_recall 输出结果")
 
 
 if __name__ == "__main__":
