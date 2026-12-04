@@ -40,6 +40,8 @@ def main():
     trans = load_parquet(PROCESSED_DIR / "transactions.parquet", logger=log)
     hist = trans[trans["week"] < target_week]
     gt = trans[trans["week"] == target_week] if args.split != "test" else None
+    if args.split != "test" and not gt.empty:
+        hist = hist[hist["cid"].isin(gt["cid"].unique())].copy()
 
     alpha = 1.0
 

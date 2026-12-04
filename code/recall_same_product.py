@@ -65,8 +65,9 @@ def main():
     hot_items["hot_score"] = np.log(1 + hot_items["hot_score"])
 
     # 用户 → 款式
-    hist["product_code_score"] = 1 / (1 + (baseline_date - hist["t_dat"]).dt.days) ** beta
-    customer_product_code = hist[["cid", "product_code", "product_code_score"]].copy()
+    user_hist = hist[hist["cid"].isin(gt["cid"].unique())].copy() if (args.split != "test" and not gt.empty) else hist
+    user_hist["product_code_score"] = 1 / (1 + (baseline_date - user_hist["t_dat"]).dt.days) ** beta
+    customer_product_code = user_hist[["cid", "product_code", "product_code_score"]].copy()
     customer_product_code = customer_product_code.groupby(["cid", 'product_code'], as_index=False).agg(
         product_code_score=("product_code_score", "sum")
     )
@@ -74,7 +75,7 @@ def main():
     
     # 生成候选
     cand = customer_product_code.merge(hot_items, on=["product_code"], how="inner")
-    keys = hist[["cid", "aid"]].drop_duplicates()
+    keys = user_hist[["cid", "aid"]].drop_duplicates()
     m = cand.merge(keys, on=["cid", "aid"], how="left", indicator=True)
     cand = m[m["_merge"]=="left_only"].drop(columns=["_merge"])
     # mask = pd.MultiIndex.from_frame(cand[["cid", "aid"]]).isin(pd.MultiIndex.from_frame(keys))
